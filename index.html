@@ -1,0 +1,428 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Donor Engagement Dashboard</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet">
+
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --green: #1a7a5e; --green-light: #e6f5f0; --green-mid: #2da882;
+    --amber: #c97a1a; --amber-light: #fdf3e3;
+    --blue: #1a5c8a;  --blue-light: #e3eff8;
+    --coral: #c94a2a; --coral-light: #faeae6;
+    --ink: #1a1a18; --ink2: #4a4a44; --ink3: #8a8a82;
+    --paper: #f7f6f2; --white: #ffffff; --border: rgba(26,26,24,0.1);
+  }
+  body { font-family: 'DM Sans', sans-serif; background: var(--paper); color: var(--ink); min-height: 100vh; }
+  header { background: var(--white); border-bottom: 1px solid var(--border); padding: 1rem 2rem; display: flex; align-items: center; justify-content: space-between; }
+  .logo { font-family: 'DM Serif Display', serif; font-size: 20px; font-weight: 400; }
+  .logo span { color: var(--green-mid); }
+  .header-right { display: flex; align-items: center; gap: 12px; }
+  /* Orange badge shown when running on sample/fallback data */
+  .demo-badge { font-size: 11px; background: var(--amber-light); color: var(--amber); padding: 3px 10px; border-radius: 20px; font-weight: 500; display: none; }
+  .last-updated { font-size: 12px; color: var(--ink3); }
+  .refresh-btn { padding: 6px 14px; background: transparent; border: 1px solid var(--border); border-radius: 6px; font-size: 13px; cursor: pointer; color: var(--ink2); font-family: 'DM Sans', sans-serif; }
+  .refresh-btn:hover { background: var(--paper); }
+  main { padding: 2rem; max-width: 1200px; margin: 0 auto; }
+  .spinner-wrap { text-align: center; padding: 4rem 2rem; }
+  .spinner { width: 36px; height: 36px; border: 3px solid var(--border); border-top-color: var(--green-mid); border-radius: 50%; animation: spin 0.8s linear infinite; margin: 0 auto 1rem; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .spinner-wrap p { color: var(--ink3); font-size: 14px; }
+  .metrics-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; margin-bottom: 1.5rem; }
+  .metric-card { background: var(--white); border: 1px solid var(--border); border-radius: 12px; padding: 1.2rem 1.4rem; }
+  .metric-card.green { border-left: 3px solid var(--green-mid); }
+  .metric-card.amber { border-left: 3px solid var(--amber); }
+  .metric-card.blue  { border-left: 3px solid var(--blue); }
+  .metric-card.coral { border-left: 3px solid var(--coral); }
+  .metric-label { font-size: 11px; font-weight: 500; color: var(--ink3); text-transform: uppercase; letter-spacing: 0.06em; margin-bottom: 6px; }
+  .metric-value { font-family: 'DM Serif Display', serif; font-size: 28px; font-weight: 400; color: var(--ink); line-height: 1; margin-bottom: 4px; }
+  .metric-delta { font-size: 12px; }
+  .delta-up { color: var(--green); } .delta-down { color: var(--coral); }
+  .charts-row { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 1.5rem; }
+  @media (max-width: 700px) { .charts-row { grid-template-columns: 1fr; } }
+  .chart-card { background: var(--white); border: 1px solid var(--border); border-radius: 12px; padding: 1.4rem; }
+  .chart-title { font-size: 11px; font-weight: 500; color: var(--ink3); text-transform: uppercase; letter-spacing: 0.06em; margin-bottom: 4px; }
+  .chart-subtitle { font-size: 13px; color: var(--ink2); margin-bottom: 14px; }
+  .legend-row { display: flex; gap: 14px; flex-wrap: wrap; margin-bottom: 10px; }
+  .leg { display: flex; align-items: center; gap: 5px; font-size: 12px; color: var(--ink3); }
+  .leg-sq { width: 10px; height: 10px; border-radius: 2px; }
+  .table-card { background: var(--white); border: 1px solid var(--border); border-radius: 12px; padding: 1.4rem; margin-bottom: 1.5rem; overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th { text-align: left; font-size: 11px; font-weight: 500; color: var(--ink3); text-transform: uppercase; letter-spacing: 0.06em; padding: 8px 10px; border-bottom: 1px solid var(--border); }
+  td { padding: 10px 10px; border-bottom: 1px solid var(--border); color: var(--ink); }
+  tr:last-child td { border-bottom: none; }
+  .badge { display: inline-block; font-size: 11px; padding: 2px 8px; border-radius: 20px; font-weight: 500; }
+  .badge-repeat { background: var(--green-light); color: var(--green); }
+  .badge-new    { background: var(--blue-light);  color: var(--blue);  }
+  .badge-lapsed { background: var(--coral-light); color: var(--coral); }
+  .year-tabs { display: flex; gap: 6px; margin-bottom: 1.5rem; flex-wrap: wrap; }
+  .year-tab { padding: 5px 14px; border: 1px solid var(--border); border-radius: 20px; font-size: 13px; cursor: pointer; background: var(--white); color: var(--ink2); font-family: 'DM Sans', sans-serif; }
+  .year-tab.active { background: var(--green); color: white; border-color: var(--green); }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">Donor<span>Pulse</span></div>
+  <div class="header-right">
+    <!-- Badge appears automatically when showing sample or fallback data -->
+    <span class="demo-badge" id="demoBadge">Sample data</span>
+    <span class="last-updated" id="lastUpdated"></span>
+    <button class="refresh-btn" onclick="loadData()">↻ Refresh</button>
+  </div>
+</header>
+
+<main>
+  <div class="spinner-wrap" id="loadingState">
+    <div class="spinner"></div>
+    <p id="loadingMsg">Loading…</p>
+  </div>
+
+  <div id="dataContent" style="display:none">
+    <div class="year-tabs" id="yearTabs"></div>
+    <div class="metrics-grid" id="metricsGrid"></div>
+    <div class="charts-row">
+      <div class="chart-card">
+        <div class="chart-title">Fundraising trend</div>
+        <div class="chart-subtitle">Total donations per year</div>
+        <div style="position:relative;height:200px"><canvas id="barChart" role="img" aria-label="Total donations bar chart"></canvas></div>
+      </div>
+      <div class="chart-card">
+        <div class="chart-title">Donor composition</div>
+        <div class="chart-subtitle">New vs repeat donors</div>
+        <div class="legend-row">
+          <span class="leg"><span class="leg-sq" style="background:#1a5c8a"></span>New</span>
+          <span class="leg"><span class="leg-sq" style="background:#1a7a5e"></span>Repeat</span>
+        </div>
+        <div style="position:relative;height:170px"><canvas id="stackChart" role="img" aria-label="New vs repeat donors stacked bar chart"></canvas></div>
+      </div>
+    </div>
+    <div class="charts-row">
+      <div class="chart-card">
+        <div class="chart-title">Retention rate</div>
+        <div class="chart-subtitle">% of donors who gave again the following year</div>
+        <div style="position:relative;height:180px"><canvas id="retentionChart" role="img" aria-label="Donor retention rate line chart"></canvas></div>
+      </div>
+      <div class="chart-card">
+        <div class="chart-title">Average gift</div>
+        <div class="chart-subtitle">Average donation per donor (£)</div>
+        <div style="position:relative;height:180px"><canvas id="avgChart" role="img" aria-label="Average donation per donor line chart"></canvas></div>
+      </div>
+    </div>
+    <div class="table-card">
+      <div class="chart-title" style="margin-bottom:12px">Top donors — last 5 years</div>
+      <table>
+        <thead><tr><th>Donor name</th><th>Total given</th><th>No. of gifts</th><th>Last gift</th><th>Status</th></tr></thead>
+        <tbody id="donorTable"></tbody>
+      </table>
+    </div>
+  </div>
+</main>
+
+<script>
+/* ================================================================
+   STEP 1 — ADD YOUR CIVICRM DETAILS HERE
+   ----------------------------------------------------------------
+   Paste your three CiviCRM credentials below.
+   If any value is left as an empty string "", the dashboard will
+   automatically show sample data so the layout is always visible.
+   ================================================================ */
+
+const CIVICRM_SITE_URL = "";  // ← Your site URL, e.g. "https://yourcharity.org"
+const CIVICRM_API_KEY  = "";  // ← CiviCRM API key  (Admin → Users → your user → API Key)
+const CIVICRM_SITE_KEY = "";  // ← Site key found in civicrm.settings.php as CIVICRM_SITE_KEY
+
+/* ================================================================
+   STEP 2 (optional) — ADJUST SAMPLE DATA SCALE
+   ----------------------------------------------------------------
+   These dummy numbers are shown when no credentials are set.
+   You can change them to better reflect your charity's scale
+   so previews feel more realistic when showing to your boss.
+   ================================================================ */
+function getDummyData() {
+  return {
+    totals:       { 2020: 42000, 2021: 58000, 2022: 71000, 2023: 85000, 2024: 98000 },
+    newDonors:    { 2020: 120,   2021: 140,   2022: 155,   2023: 165,   2024: 180   },
+    repeatDonors: { 2020: 0,     2021: 100,   2022: 140,   2023: 180,   2024: 210   },
+    topDonors: [
+      { name: 'J. Harrington',     total: 8400, count: 12, lastDate: '2025-03-10', status: 'repeat' },
+      { name: 'Amara Foundation',  total: 6200, count: 5,  lastDate: '2025-01-22', status: 'repeat' },
+      { name: 'S. Okonkwo',        total: 4750, count: 8,  lastDate: '2025-04-01', status: 'repeat' },
+      { name: 'R. Patel',          total: 3100, count: 3,  lastDate: '2025-02-14', status: 'new'    },
+      { name: 'City Church Group', total: 2800, count: 4,  lastDate: '2024-11-30', status: 'lapsed' },
+      { name: 'T. Bergström',      total: 1950, count: 2,  lastDate: '2024-12-05', status: 'new'    },
+    ]
+  };
+}
+/* ================================================================ */
+
+
+let charts = {};
+
+/* On page load, decide: live data or sample data */
+window.addEventListener('DOMContentLoaded', () => loadData());
+
+async function loadData() {
+  document.getElementById('loadingState').style.display = 'block';
+  document.getElementById('dataContent').style.display  = 'none';
+  document.getElementById('demoBadge').style.display    = 'none';
+
+  /* If all three credentials are filled in, attempt a live fetch */
+  const hasCredentials = CIVICRM_SITE_URL && CIVICRM_API_KEY && CIVICRM_SITE_KEY;
+
+  if (hasCredentials) {
+    document.getElementById('loadingMsg').textContent = 'Fetching live data from CiviCRM…';
+    try {
+      const data = await fetchCiviData();
+      renderAll(data, false); /* false = live, no badge */
+    } catch (err) {
+      /* Live fetch failed — fall back to sample data silently and
+         show a badge so viewers know it is not live yet            */
+      console.warn('CiviCRM fetch failed, using sample data:', err.message);
+      showDemoBadge('Sample data (live fetch failed)');
+      renderAll(getDummyData(), true);
+    }
+  } else {
+    /* No credentials set — go straight to sample data */
+    document.getElementById('loadingMsg').textContent = 'Loading sample data…';
+    showDemoBadge('Sample data');
+    renderAll(getDummyData(), true);
+  }
+}
+
+function showDemoBadge(label) {
+  const el = document.getElementById('demoBadge');
+  el.textContent    = label;
+  el.style.display  = 'inline-block';
+}
+
+
+/* ── CIVICRM REST API HELPER ──────────────────────────────────────
+   Sends a POST to the standard CiviCRM REST endpoint.
+   Works for WordPress, Drupal, and Joomla installs by default.
+   ----------------------------------------------------------------
+   STEP 3 (optional): if your REST path differs from the default,
+   update the `url` line below.
+   ---------------------------------------------------------------- */
+async function civiCall(entity, action, params = {}) {
+  const url  = `${CIVICRM_SITE_URL}/civicrm/ajax/rest`; /* ← change path here if needed */
+  const body = new URLSearchParams({
+    entity,
+    action,
+    api_key: CIVICRM_API_KEY,
+    key:     CIVICRM_SITE_KEY,
+    json:    JSON.stringify({ sequential: 1, ...params })
+  });
+  const res = await fetch(url, {
+    method:  'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body
+  });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const data = await res.json();
+  if (data.is_error) throw new Error(data.error_message);
+  return data;
+}
+
+
+/* ── LIVE DATA FETCHER ────────────────────────────────────────────
+   Pulls completed contributions for the last 5 years.
+   Calculates new vs repeat donors, then resolves contact names
+   for the top-10 donors by total giving.
+   ---------------------------------------------------------------- */
+async function fetchCiviData() {
+  const currentYear = new Date().getFullYear();
+  const startYear   = currentYear - 4;
+
+  const totals = {}, newDonors = {}, repeatDonors = {}, topDonorsMap = {};
+
+  for (let y = startYear; y <= currentYear; y++) {
+    const contribs = await civiCall('Contribution', 'get', {
+      version: 3,
+      options: { limit: 0 },
+      receive_date:           { BETWEEN: [`${y}-01-01`, `${y}-12-31`] },
+      contribution_status_id: 1, /* 1 = Completed */
+      return: 'contact_id,total_amount,receive_date'
+    });
+
+    let yearTotal = 0;
+    const donorIds = new Set();
+
+    (contribs.values || []).forEach(c => {
+      const amt = parseFloat(c.total_amount) || 0;
+      yearTotal += amt;
+      donorIds.add(c.contact_id);
+      if (!topDonorsMap[c.contact_id])
+        topDonorsMap[c.contact_id] = { total: 0, count: 0, lastDate: '' };
+      topDonorsMap[c.contact_id].total += amt;
+      topDonorsMap[c.contact_id].count += 1;
+      if (c.receive_date > topDonorsMap[c.contact_id].lastDate)
+        topDonorsMap[c.contact_id].lastDate = c.receive_date;
+    });
+
+    totals[y] = yearTotal;
+
+    if (y > startYear) {
+      /* Compare with prior year to split new vs repeat */
+      const prev    = await civiCall('Contribution', 'get', {
+        version: 3, options: { limit: 0 },
+        receive_date: { BETWEEN: [`${y-1}-01-01`, `${y-1}-12-31`] },
+        contribution_status_id: 1, return: 'contact_id'
+      });
+      const prevIds = new Set((prev.values || []).map(c => c.contact_id));
+      let rep = 0, nw = 0;
+      donorIds.forEach(id => { if (prevIds.has(id)) rep++; else nw++; });
+      repeatDonors[y] = rep;
+      newDonors[y]    = nw;
+    } else {
+      newDonors[y]    = donorIds.size;
+      repeatDonors[y] = 0;
+    }
+  }
+
+  /* Resolve display names for top 10 donors */
+  const topIds = Object.entries(topDonorsMap)
+    .sort((a, b) => b[1].total - a[1].total).slice(0, 10).map(e => e[0]);
+  const contacts = await civiCall('Contact', 'get', {
+    version: 3, id: { IN: topIds }, return: 'id,display_name'
+  });
+  const nameMap = {};
+  (contacts.values || []).forEach(c => nameMap[c.id] = c.display_name);
+
+  const topDonors = topIds.map(id => ({
+    name:     nameMap[id] || 'Unknown',
+    total:    topDonorsMap[id].total,
+    count:    topDonorsMap[id].count,
+    lastDate: topDonorsMap[id].lastDate.slice(0, 10),
+    status:   topDonorsMap[id].count > 2 ? 'repeat' : 'new'
+  }));
+
+  return { totals, newDonors, repeatDonors, topDonors };
+}
+
+
+/* ── RENDER ───────────────────────────────────────────────────── */
+function renderAll(data, isDemo) {
+  const ys = Object.keys(data.totals).map(Number).sort();
+  document.getElementById('lastUpdated').textContent =
+    (isDemo ? 'Sample · ' : 'Live · ') + new Date().toLocaleTimeString('en-GB');
+
+  /* Year filter tabs */
+  const tabsEl = document.getElementById('yearTabs');
+  tabsEl.innerHTML = '';
+  ['All', ...ys].forEach((y, i) => {
+    const btn = document.createElement('button');
+    btn.className = 'year-tab' + (i === 0 ? ' active' : '');
+    btn.textContent = y;
+    btn.onclick = () => {
+      document.querySelectorAll('.year-tab').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+    };
+    tabsEl.appendChild(btn);
+  });
+
+  /* Metric calculations */
+  const lastY      = ys[ys.length - 1];
+  const prevY      = ys[ys.length - 2];
+  const totalAll   = ys.reduce((s, y) => s + data.totals[y], 0);
+  const donorsLast = (data.newDonors[lastY] || 0) + (data.repeatDonors[lastY] || 0);
+  const donorsPrev = (data.newDonors[prevY] || 0) + (data.repeatDonors[prevY] || 0);
+  const retention  = donorsLast ? Math.round(data.repeatDonors[lastY] / donorsLast * 100) : 0;
+  const retPrev    = donorsPrev ? Math.round(data.repeatDonors[prevY] / donorsPrev * 100) : 0;
+  const avgGift    = donorsLast ? Math.round(data.totals[lastY] / donorsLast) : 0;
+  const avgPrev    = donorsPrev ? Math.round(data.totals[prevY] / donorsPrev) : 0;
+  const totDelta   = prevY ? Math.round((data.totals[lastY] - data.totals[prevY]) / data.totals[prevY] * 100) : null;
+
+  const metrics = [
+    { label: 'Total raised (5yr)', value: '£' + (totalAll >= 1000 ? Math.round(totalAll/1000) + 'k' : totalAll),
+      delta: totDelta !== null ? (totDelta >= 0 ? '↑' : '↓') + Math.abs(totDelta) + '% vs ' + prevY : '', up: totDelta >= 0, accent: 'green' },
+    { label: 'Donors in ' + lastY, value: donorsLast,
+      delta: donorsPrev ? (donorsLast >= donorsPrev ? '↑' : '↓') + Math.abs(donorsLast - donorsPrev) + ' vs ' + prevY : '', up: donorsLast >= donorsPrev, accent: 'blue' },
+    { label: 'Retention ' + lastY, value: retention + '%',
+      delta: (retention >= retPrev ? '↑' : '↓') + Math.abs(retention - retPrev) + 'pp vs ' + prevY, up: retention >= retPrev, accent: 'amber' },
+    { label: 'Avg gift ' + lastY,  value: '£' + avgGift,
+      delta: (avgGift >= avgPrev ? '↑' : '↓') + '£' + Math.abs(avgGift - avgPrev) + ' vs ' + prevY, up: avgGift >= avgPrev, accent: 'coral' },
+  ];
+
+  document.getElementById('metricsGrid').innerHTML = metrics.map(m =>
+    `<div class="metric-card ${m.accent}">
+      <div class="metric-label">${m.label}</div>
+      <div class="metric-value">${m.value}</div>
+      ${m.delta ? `<div class="metric-delta ${m.up ? 'delta-up' : 'delta-down'}">${m.delta}</div>` : ''}
+    </div>`
+  ).join('');
+
+  /* Destroy previous chart instances before redrawing */
+  Object.values(charts).forEach(c => c.destroy());
+  charts = {};
+
+  const gridColor = 'rgba(26,26,24,0.07)';
+  const textColor = '#8a8a82';
+
+  charts.bar = new Chart(document.getElementById('barChart'), {
+    type: 'bar',
+    data: { labels: ys, datasets: [{ data: ys.map(y => data.totals[y]), backgroundColor: '#2da882', borderRadius: 5 }] },
+    options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } },
+      scales: { x: { grid: { color: gridColor }, ticks: { color: textColor } },
+                y: { grid: { color: gridColor }, ticks: { color: textColor, callback: v => '£' + (v >= 1000 ? v/1000 + 'k' : v) } } } }
+  });
+
+  charts.stack = new Chart(document.getElementById('stackChart'), {
+    type: 'bar',
+    data: { labels: ys, datasets: [
+      { label: 'New',    data: ys.map(y => data.newDonors[y]    || 0), backgroundColor: '#1a5c8a', borderRadius: 3, stack: 's' },
+      { label: 'Repeat', data: ys.map(y => data.repeatDonors[y] || 0), backgroundColor: '#1a7a5e', borderRadius: 3, stack: 's' }
+    ]},
+    options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } },
+      scales: { x: { grid: { color: gridColor }, ticks: { color: textColor } },
+                y: { grid: { color: gridColor }, ticks: { color: textColor } } } }
+  });
+
+  const retYears = ys.slice(1);
+  charts.retention = new Chart(document.getElementById('retentionChart'), {
+    type: 'line',
+    data: { labels: retYears, datasets: [{ data: retYears.map(y => {
+      const t = (data.newDonors[y] || 0) + (data.repeatDonors[y] || 0);
+      return t ? Math.round(data.repeatDonors[y] / t * 100) : 0;
+    }), borderColor: '#534AB7', backgroundColor: 'rgba(83,74,183,0.07)', pointBackgroundColor: '#534AB7', tension: 0.4, fill: true }] },
+    options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } },
+      scales: { x: { grid: { color: gridColor }, ticks: { color: textColor } },
+                y: { grid: { color: gridColor }, ticks: { color: textColor, callback: v => v + '%' }, min: 0, max: 100 } } }
+  });
+
+  charts.avg = new Chart(document.getElementById('avgChart'), {
+    type: 'line',
+    data: { labels: ys, datasets: [{ data: ys.map(y => {
+      const d = (data.newDonors[y] || 0) + (data.repeatDonors[y] || 0);
+      return d ? Math.round(data.totals[y] / d) : 0;
+    }), borderColor: '#c97a1a', backgroundColor: 'rgba(201,122,26,0.07)', pointBackgroundColor: '#c97a1a', tension: 0.4, fill: true }] },
+    options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } },
+      scales: { x: { grid: { color: gridColor }, ticks: { color: textColor } },
+                y: { grid: { color: gridColor }, ticks: { color: textColor, callback: v => '£' + v } } } }
+  });
+
+  /* Top donors table */
+  const tbody = document.getElementById('donorTable');
+  tbody.innerHTML = '';
+  data.topDonors.forEach(d => {
+    const s = d.status || (d.count > 2 ? 'repeat' : 'new');
+    const bc = s === 'repeat' ? 'badge-repeat' : s === 'new' ? 'badge-new' : 'badge-lapsed';
+    tbody.innerHTML += `<tr>
+      <td><strong>${d.name}</strong></td>
+      <td>£${Number(d.total.toFixed(0)).toLocaleString('en-GB')}</td>
+      <td>${d.count}</td><td>${d.lastDate}</td>
+      <td><span class="badge ${bc}">${s}</span></td>
+    </tr>`;
+  });
+
+  document.getElementById('loadingState').style.display = 'none';
+  document.getElementById('dataContent').style.display  = 'block';
+}
+</script>
+</body>
+</html>
+
